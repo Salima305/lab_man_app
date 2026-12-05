@@ -1,0 +1,49 @@
+# LabFlow Laboratory Management Application
+
+This folder contains the Flutter client, Go API, and project documentation.
+
+## Open the project in VS Code
+
+1. In VS Code, choose **File → Open Folder…**.
+2. Select the project root folder containing `README.md`, `frontend`, `backend`, and `docs`.
+3. If VS Code asks whether you trust the folder, choose the option that matches your own project files.
+
+You can also open Terminal, move into the extracted folder, and run `code .` if the VS Code command is installed.
+
+## Start the backend
+
+1. Copy `backend/.env.example` to `backend/.env`.
+2. Fill in `MONGODB_URI`, `MONGODB_DATABASE`, and a strong `JWT_SECRET`.
+3. For staff invitations and password resets, replace the SMTP placeholders with working mail service settings.
+4. Set `STAFF_ACTIVATION_URL` to the browser URL used in Staff invitation links (for local testing, `http://localhost:7357`). Keep `FRONTEND_URL` for the existing app destination. Set `CORS_ALLOWED_ORIGINS` to the browser origin(s); for the local command below use `http://localhost:7357,http://127.0.0.1:7357`.
+5. In a VS Code terminal, run:
+
+   ```sh
+   cd backend
+   go run .
+   ```
+
+The API listens on `http://localhost:8080` by default.
+
+## Start the Flutter app in a browser
+
+In a second VS Code terminal, run:
+
+```sh
+cd frontend
+flutter pub get
+flutter run -d chrome --web-hostname localhost --web-port 7357 --dart-define=API_BASE_URL=http://localhost:8080/api
+```
+
+For Google sign-in in a browser, add `--dart-define=GOOGLE_WEB_CLIENT_ID=...` using the OAuth web client ID, and set the same client ID in `backend/.env` as `GOOGLE_CLIENT_ID`. Email and password login do not require Google configuration.
+
+For Android, use an Android OAuth app client ID as `GOOGLE_NATIVE_CLIENT_ID` when required by your platform setup and set `GOOGLE_SERVER_CLIENT_ID` to the client ID accepted by the backend. The backend's `GOOGLE_CLIENT_ID` must match the audience of the ID token.
+
+## Profiles
+
+Both roles use the authenticated profile endpoints:
+
+- `GET /api/profile` reads the signed-in user's profile.
+- `PATCH /api/profile` updates that user's display name.
+
+The backend gets the user ID from the bearer token. Email and role are displayed as read-only fields.

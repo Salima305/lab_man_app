@@ -1,0 +1,23 @@
+# Local configuration and secrets
+backend/.env
+**/.env
+!**/.env.example
+
+# Flutter generated files
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins-dependencies
+frontend/.packages
+
+# OS and editor files
+.DS_Store
+**/.DS_Store
+.idea/
+# Generated platform environment files
+**/Flutter/ephemeral/
+
+# Android signing material (never commit private keys or passwords)
+frontend/android/key.properties
+**/*.jks
+**/*.keystore
+
