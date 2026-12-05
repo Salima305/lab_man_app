@@ -14,7 +14,7 @@ You can also open Terminal, move into the extracted folder, and run `code .` if 
 
 1. Copy `backend/.env.example` to `backend/.env`.
 2. Fill in `MONGODB_URI`, `MONGODB_DATABASE`, and a strong `JWT_SECRET`.
-3. For staff invitations and password resets, replace the SMTP placeholders with working mail service settings.
+3. For staff invitations and password resets, configure `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_FROM`. These are separate from `GOOGLE_CLIENT_ID`, which is used to verify Google sign-in tokens. The Gmail OAuth client must have the `https://www.googleapis.com/auth/gmail.send` scope, and the From address must be the authorized Gmail account or one of its verified send-as aliases. Keep these secrets in `.env` or the hosting provider's secret settings; never commit them.
 4. Set `STAFF_ACTIVATION_URL` to the browser URL used in Staff invitation links (for local testing, `http://localhost:7357`). Keep `FRONTEND_URL` for the existing app destination. Set `CORS_ALLOWED_ORIGINS` to the browser origin(s); for the local command below use `http://localhost:7357,http://127.0.0.1:7357`.
 5. In a VS Code terminal, run:
 
@@ -24,6 +24,8 @@ You can also open Terminal, move into the extracted folder, and run `code .` if 
    ```
 
 The API listens on `http://localhost:8080` by default.
+
+When the OAuth consent screen is in Testing mode, only listed test users can authorize it, and Google may expire the refresh token after seven days. Reauthorize if email sending later reports an invalid or expired refresh token.
 
 ## Start the Flutter app in a browser
 
