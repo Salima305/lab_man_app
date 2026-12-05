@@ -1,4 +1,4 @@
-package com.example.frontend
+package com.salima.labflow
 
 import io.flutter.embedding.android.FlutterActivity
 

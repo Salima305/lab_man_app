@@ -1,0 +1,6 @@
+# Copy to key.properties and replace these placeholders on your machine.
+# Keep key.properties and the keystore private; neither belongs in Git.
+storeFile=/absolute/path/to/labflow-release-key.jks
+storePassword=replace-with-keystore-password
+keyAlias=labflow
+keyPassword=replace-with-key-password

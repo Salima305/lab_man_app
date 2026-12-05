@@ -41,6 +41,34 @@ For Google sign-in in a browser, add `--dart-define=GOOGLE_WEB_CLIENT_ID=...` us
 
 For Android, use an Android OAuth app client ID as `GOOGLE_NATIVE_CLIENT_ID` when required by your platform setup and set `GOOGLE_SERVER_CLIENT_ID` to the client ID accepted by the backend. The backend's `GOOGLE_CLIENT_ID` must match the audience of the ID token.
 
+## Production URLs and sideloadable Android APK
+
+The deployed Firebase web build was checked and contains the Render API URL, `https://lab-man-app.onrender.com/api`. Release Flutter builds now default to that HTTPS API URL when `API_BASE_URL` is omitted; debug builds continue to use the local development URL. The Android main manifest includes the Internet permission required by release APKs.
+
+To build and deploy an updated web frontend:
+
+```sh
+cd frontend
+flutter build web --release --dart-define=API_BASE_URL=https://lab-man-app.onrender.com/api
+firebase deploy --only hosting
+```
+
+Before the first release build, create and back up a private release keystore. For example, run `keytool -genkeypair -v -keystore "$HOME/labflow-release-key.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias labflow`; enter the passwords only at the local prompts. Copy `frontend/android/key.properties.example` to `frontend/android/key.properties` and fill in the local keystore path and passwords. The key properties file and `.jks` files are ignored by Git. Do not send the passwords or keystore to anyone.
+
+The Android application ID is `com.salima.labflow`. If Google sign-in is enabled in the APK, create/update its Android OAuth client for this application ID and the release keystore's SHA-1 fingerprint. Supply that Android OAuth client as `GOOGLE_NATIVE_CLIENT_ID` and the existing backend/web OAuth client as `GOOGLE_SERVER_CLIENT_ID` at build time.
+
+Build one universal APK for sideloading on compatible Android phones with different CPU architectures:
+
+```sh
+cd frontend
+flutter build apk --release \
+  --dart-define=API_BASE_URL=https://lab-man-app.onrender.com/api \
+  --dart-define=GOOGLE_NATIVE_CLIENT_ID=YOUR_ANDROID_OAUTH_CLIENT_ID \
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=YOUR_WEB_OAUTH_CLIENT_ID
+```
+
+The APK is written to `frontend/build/app/outputs/flutter-apk/app-release.apk`. Email/password login does not require the Google client ID build arguments, but Google sign-in does. The Android release build now requires the private signing configuration rather than silently falling back to the debug key. An APK is only installable on compatible Android devices; it cannot be installed on iPhones.
+
 ## Profiles
 
 Both roles use the authenticated profile endpoints:

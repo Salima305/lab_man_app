@@ -13,6 +13,8 @@ class ApiClient {
   static String get baseUrl {
     const configuredUrl = String.fromEnvironment('API_BASE_URL');
     if (configuredUrl.isNotEmpty) return configuredUrl;
+    const isReleaseBuild = bool.fromEnvironment('dart.vm.product');
+    if (isReleaseBuild) return 'https://lab-man-app.onrender.com/api';
     if (!kIsWeb && api_platform.isAndroid) return 'http://10.0.2.2:8080/api';
     return 'http://localhost:8080/api';
   }
