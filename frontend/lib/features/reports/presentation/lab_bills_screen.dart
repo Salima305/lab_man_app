@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:frontend/core/utils/display_format.dart';
+import 'package:frontend/features/billing/presentation/billing_screen.dart';
+
 import '../data/models/lab_bill.dart';
 import '../providers/lab_bill_provider.dart';
 import '../providers/lab_report_provider.dart';
 
+/// Billing home page: a list of bills with a "New bill" button.
+///
+/// Admin and Staff both land here from the Billing menu item.
 class LabBillsScreen extends ConsumerStatefulWidget {
   const LabBillsScreen({super.key});
 
@@ -14,36 +20,47 @@ class LabBillsScreen extends ConsumerStatefulWidget {
 }
 
 class _LabBillsScreenState extends ConsumerState<LabBillsScreen> {
-  String? _initializingBillId;
+  /// Bill whose reports are being opened (shows a spinner on its button).
+  String? _openingBillId;
 
-  Future<void> _initializeReports(LabBill bill) async {
-    setState(() {
-      _initializingBillId = bill.id;
-    });
+  Future<void> _createBill() async {
+    // The form refreshes labBillsProvider itself after a bill is created.
+    await showCreateBillDialog(context);
+  }
+
+  /// Makes sure the bill has its reports, then opens Reports filtered
+  /// to this bill.
+  ///
+  /// The backend initialize endpoint only creates reports that are missing,
+  /// so calling it again for a bill that already has reports is safe.
+  Future<void> _openReports(LabBill bill) async {
+    setState(() => _openingBillId = bill.id);
 
     try {
       await ref.read(labReportServiceProvider).initializeReports(bill.id);
 
-      ref.invalidate(labReportsProvider);
-
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reports initialized for ${bill.billId}')),
+      ref.read(reportStatusProvider.notifier).state = 'all';
+      ref.read(reportSearchProvider.notifier).state = bill.billId;
+      ref.read(reportBillFilterProvider.notifier).state = BillReportFilter(
+        billNumber: bill.billId,
+        patientName: bill.patientName,
       );
-    } catch (error) {
+      ref.invalidate(labReportsProvider);
+
+      context.go('/reports');
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to initialize reports. Please try again.'),
+          content: Text('Unable to open reports for this bill. Please try again.'),
         ),
       );
     } finally {
       if (mounted) {
-        setState(() {
-          _initializingBillId = null;
-        });
+        setState(() => _openingBillId = null);
       }
     }
   }
@@ -56,41 +73,68 @@ class _LabBillsScreenState extends ConsumerState<LabBillsScreen> {
   @override
   Widget build(BuildContext context) {
     final billsAsync = ref.watch(labBillsProvider);
+    final theme = Theme.of(context);
 
     return Scaffold(
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 550;
+
+                final heading = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Billing',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Recent bills and their laboratory reports.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                );
+
+                final actions = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Refresh bills',
+                      onPressed: () => ref.invalidate(labBillsProvider),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.icon(
+                      onPressed: _createBill,
+                      icon: const Icon(Icons.add),
+                      label: const Text('New bill'),
+                    ),
+                  ],
+                );
+
+                if (compact) {
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Bills',
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Open a bill to prepare its laboratory reports.',
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Refresh bills',
-                  onPressed: () => ref.invalidate(labBillsProvider),
-                  icon: const Icon(Icons.refresh),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.go('/billing'),
-                  icon: const Icon(Icons.add_card_outlined),
-                  label: const Text('New bill'),
-                ),
-              ],
+                    children: [heading, const SizedBox(height: 12), actions],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: heading),
+                    actions,
+                  ],
+                );
+              },
             ),
           ),
           Expanded(
@@ -122,9 +166,23 @@ class _LabBillsScreenState extends ConsumerState<LabBillsScreen> {
                     onRefresh: _refreshBills,
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 180),
-                        Center(child: Text('No bills found')),
+                      children: [
+                        const SizedBox(height: 140),
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 56,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 16),
+                        const Center(child: Text('No bills yet')),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: FilledButton.icon(
+                            onPressed: _createBill,
+                            icon: const Icon(Icons.add),
+                            label: const Text('Create the first bill'),
+                          ),
+                        ),
                       ],
                     ),
                   );
@@ -133,72 +191,20 @@ class _LabBillsScreenState extends ConsumerState<LabBillsScreen> {
                 return RefreshIndicator(
                   onRefresh: _refreshBills,
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: bills.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final bill = bills[index];
-                      final isInitializing = _initializingBillId == bill.id;
 
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                bill.billId,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                bill.patientName,
-                                style: Theme.of(context).textTheme.bodyLarge,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(bill.patientPhone),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Total: ₹${bill.totalAmount.toStringAsFixed(2)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              if (bill.createdAt != null) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Date: ${bill.createdAt!.toLocal().toString().split(' ').first}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: _initializingBillId != null
-                                      ? null
-                                      : () => _initializeReports(bill),
-                                  icon: isInitializing
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.assignment),
-                                  label: Text(
-                                    isInitializing
-                                        ? 'Initializing...'
-                                        : 'Initialize reports',
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      return _BillTile(
+                        bill: bill,
+                        isOpening: _openingBillId == bill.id,
+                        // Block other taps while one bill is being opened.
+                        onOpenReports: _openingBillId != null
+                            ? null
+                            : () => _openReports(bill),
                       );
                     },
                   ),
@@ -207,6 +213,133 @@ class _LabBillsScreenState extends ConsumerState<LabBillsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One bill: patient, short bill number, date, amount and a reports action.
+class _BillTile extends StatelessWidget {
+  const _BillTile({
+    required this.bill,
+    required this.isOpening,
+    required this.onOpenReports,
+  });
+
+  final LabBill bill;
+  final bool isOpening;
+  final VoidCallback? onOpenReports;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    final details = [
+      'Bill ${shortBillNumber(bill.billId)}',
+      if (bill.createdAt != null) formatShortDate(bill.createdAt!),
+    ].join('  •  ');
+
+    final avatar = CircleAvatar(
+      radius: 20,
+      backgroundColor: scheme.primary.withValues(alpha: 0.12),
+      foregroundColor: scheme.primary,
+      child: Text(initialOf(bill.patientName)),
+    );
+
+    final patient = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          bill.patientName.isEmpty ? 'Patient not available' : bill.patientName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          bill.patientPhone,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    // Full bill number stays available on hover / long-press.
+    final billInfo = Tooltip(
+      message: bill.billId,
+      child: Text(
+        details,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    final amount = Text(
+      '₹${bill.totalAmount.toStringAsFixed(2)}',
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+    );
+
+    // A quiet shortcut: opens Reports filtered to this bill's tests.
+    // (The sidebar "Reports" item shows the full, unfiltered worklist.)
+    final action = Tooltip(
+      message: "Show this bill's reports",
+      child: TextButton.icon(
+        onPressed: onOpenReports,
+        icon: isOpening
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.description_outlined, size: 18),
+        label: Text(isOpening ? 'Opening...' : 'View reports'),
+      ),
+    );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 700) {
+              return Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 14),
+                  Expanded(flex: 3, child: patient),
+                  Expanded(flex: 3, child: billInfo),
+                  amount,
+                  const SizedBox(width: 20),
+                  action,
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    avatar,
+                    const SizedBox(width: 12),
+                    Expanded(child: patient),
+                    const SizedBox(width: 8),
+                    amount,
+                  ],
+                ),
+                const SizedBox(height: 10),
+                billInfo,
+                const SizedBox(height: 4),
+                Align(alignment: Alignment.centerRight, child: action),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

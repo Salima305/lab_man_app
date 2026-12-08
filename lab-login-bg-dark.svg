@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" >
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10282B"/>
+      <stop offset="0.55" stop-color="#17464A"/>
+      <stop offset="1" stop-color="#102F3B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#9BE8D2" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <g id="flask" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M40 10 H60 M42 10 V45 L15 100 Q10 112 24 112 H76 Q90 112 85 100 L58 45 V10"/>
+      <path d="M24 82 H76"/><circle cx="45" cy="95" r="3"/><circle cx="58" cy="90" r="2"/>
+    </g>
+    <g id="beaker" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 15 H82 M24 15 V100 Q24 110 34 110 H66 Q76 110 76 100 V15"/>
+      <path d="M24 40 H42 M24 60 H36 M24 80 H42 M24 70 H76"/>
+    </g>
+    <g id="tubes" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 10 V90 a10 10 0 0 0 20 0 V10 M6 10 H34"/>
+      <path d="M45 10 V90 a10 10 0 0 0 20 0 V10 M41 10 H69"/>
+      <path d="M80 10 V90 a10 10 0 0 0 20 0 V10 M76 10 H104"/>
+      <path d="M10 60 H30 M45 45 H65 M80 70 H100"/>
+      <path d="M0 40 V118 M114 40 V118 M0 118 H114"/>
+    </g>
+    <g id="microscope" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M38 8 L58 30 L44 44 L24 22 Z"/>
+      <path d="M52 26 L66 40 M66 36 Q100 60 72 104"/>
+      <path d="M30 78 H66 M18 112 H92 M40 62 V78"/>
+    </g>
+    <g id="dna" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M35.0 0.0 L38.5 2.1 L42.0 4.2 L45.3 6.3 L48.5 8.4 L51.5 10.5 L54.2 12.6 L56.6 14.7 L58.6 16.8 L60.3 18.9 L61.6 21.0 L62.5 23.1 L62.9 25.2 L62.9 27.3 L62.5 29.4 L61.6 31.5 L60.3 33.6 L58.6 35.7 L56.6 37.8 L54.2 39.9 L51.5 42.0 L48.5 44.1 L45.3 46.2 L42.0 48.3 L38.5 50.4 L35.0 52.5 L31.5 54.6 L28.0 56.7 L24.7 58.8 L21.5 60.9 L18.5 63.0 L15.8 65.1 L13.4 67.2 L11.4 69.3 L9.7 71.4 L8.4 73.5 L7.5 75.6 L7.1 77.7 L7.1 79.8 L7.5 81.9 L8.4 84.0 L9.7 86.1 L11.4 88.2 L13.4 90.3 L15.8 92.4 L18.5 94.5 L21.5 96.6 L24.7 98.7 L28.0 100.8 L31.5 102.9 L35.0 105.0 L38.5 107.1 L42.0 109.2 L45.3 111.3 L48.5 113.4 L51.5 115.5 L54.2 117.6 L56.6 119.7 L58.6 121.8 L60.3 123.9 L61.6 126.0 L62.5 128.1 L62.9 130.2 L62.9 132.3 L62.5 134.4 L61.6 136.5 L60.3 138.6 L58.6 140.7 L56.6 142.8 L54.2 144.9 L51.5 147.0 L48.5 149.1 L45.3 151.2 L42.0 153.3 L38.5 155.4 L35.0 157.5 L31.5 159.6 L28.0 161.7 L24.7 163.8 L21.5 165.9 L18.5 168.0 L15.8 170.1 L13.4 172.2 L11.4 174.3 L9.7 176.4 L8.4 178.5 L7.5 180.6 L7.1 182.7 L7.1 184.8 L7.5 186.9 L8.4 189.0 L9.7 191.1 L11.4 193.2 L13.4 195.3 L15.8 197.4 L18.5 199.5 L21.5 201.6 L24.7 203.7 L28.0 205.8 L31.5 207.9 L35.0 210.0"/>
+      <path d="M35.0 0.0 L31.5 2.1 L28.0 4.2 L24.7 6.3 L21.5 8.4 L18.5 10.5 L15.8 12.6 L13.4 14.7 L11.4 16.8 L9.7 18.9 L8.4 21.0 L7.5 23.1 L7.1 25.2 L7.1 27.3 L7.5 29.4 L8.4 31.5 L9.7 33.6 L11.4 35.7 L13.4 37.8 L15.8 39.9 L18.5 42.0 L21.5 44.1 L24.7 46.2 L28.0 48.3 L31.5 50.4 L35.0 52.5 L38.5 54.6 L42.0 56.7 L45.3 58.8 L48.5 60.9 L51.5 63.0 L54.2 65.1 L56.6 67.2 L58.6 69.3 L60.3 71.4 L61.6 73.5 L62.5 75.6 L62.9 77.7 L62.9 79.8 L62.5 81.9 L61.6 84.0 L60.3 86.1 L58.6 88.2 L56.6 90.3 L54.2 92.4 L51.5 94.5 L48.5 96.6 L45.3 98.7 L42.0 100.8 L38.5 102.9 L35.0 105.0 L31.5 107.1 L28.0 109.2 L24.7 111.3 L21.5 113.4 L18.5 115.5 L15.8 117.6 L13.4 119.7 L11.4 121.8 L9.7 123.9 L8.4 126.0 L7.5 128.1 L7.1 130.2 L7.1 132.3 L7.5 134.4 L8.4 136.5 L9.7 138.6 L11.4 140.7 L13.4 142.8 L15.8 144.9 L18.5 147.0 L21.5 149.1 L24.7 151.2 L28.0 153.3 L31.5 155.4 L35.0 157.5 L38.5 159.6 L42.0 161.7 L45.3 163.8 L48.5 165.9 L51.5 168.0 L54.2 170.1 L56.6 172.2 L58.6 174.3 L60.3 176.4 L61.6 178.5 L62.5 180.6 L62.9 182.7 L62.9 184.8 L62.5 186.9 L61.6 189.0 L60.3 191.1 L58.6 193.2 L56.6 195.3 L54.2 197.4 L51.5 199.5 L48.5 201.6 L45.3 203.7 L42.0 205.8 L38.5 207.9 L35.0 210.0"/>
+      <path d="M48.5 8.4 L21.5 8.4 M62.9 25.2 L7.1 25.2 M51.5 42.0 L18.5 42.0 M24.7 58.8 L45.3 58.8 M7.5 75.6 L62.5 75.6 M15.8 92.4 L54.2 92.4 M42.0 109.2 L28.0 109.2 M61.6 126.0 L8.4 126.0 M56.6 142.8 L13.4 142.8 M31.5 159.6 L38.5 159.6 M9.7 176.4 L60.3 176.4 M11.4 193.2 L58.6 193.2"/>
+    </g>
+    <g id="molecule" fill="none" stroke="#D7F2E9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M50 10 L88 32 L88 76 L50 98 L12 76 L12 32 Z"/>
+      <path d="M50 10 L50 -20 M88 76 L118 92 M12 76 L-18 92"/>
+      <circle cx="50" cy="-26" r="7"/><circle cx="124" cy="95" r="7"/><circle cx="-24" cy="95" r="7"/>
+      <circle cx="50" cy="10" r="4" fill="#D7F2E9"/><circle cx="88" cy="76" r="4" fill="#D7F2E9"/><circle cx="12" cy="76" r="4" fill="#D7F2E9"/>
+    </g>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+
+  <!-- soft bokeh -->
+  <g fill="#D7F2E9">
+    <circle cx="260" cy="180" r="90" opacity="0.06"/>
+    <circle cx="1650" cy="240" r="130" opacity="0.06"/>
+    <circle cx="1500" cy="900" r="100" opacity="0.07"/>
+    <circle cx="380" cy="880" r="140" opacity="0.05"/>
+    <circle cx="980" cy="120" r="60" opacity="0.06"/>
+    <circle cx="960" cy="980" r="70" opacity="0.05"/>
+    <circle cx="120" cy="520" r="50" opacity="0.07"/>
+    <circle cx="1820" cy="620" r="60" opacity="0.07"/>
+  </g>
+
+  <!-- line art, kept toward the edges so the centre stays calm for the login card -->
+  <g opacity="0.38">
+    <use href="#flask" transform="translate(110 90) scale(1.9) rotate(-10 50 60)"/>
+    <use href="#microscope" transform="translate(1600 70) scale(2.1)"/>
+    <use href="#dna" transform="translate(300 360) scale(1.5) rotate(12 35 105)"/>
+    <use href="#beaker" transform="translate(1720 420) scale(1.8) rotate(8 50 60)"/>
+    <use href="#tubes" transform="translate(130 780) scale(1.8)"/>
+    <use href="#molecule" transform="translate(1400 760) scale(1.7)"/>
+    <use href="#flask" transform="translate(1000 870) scale(1.3) rotate(14 50 60)"/>
+    <use href="#beaker" transform="translate(720 60) scale(1.2) rotate(-12 50 60)"/>
+    <use href="#dna" transform="translate(1530 560) scale(1.2) rotate(-14 35 105)"/>
+    <use href="#molecule" transform="translate(560 940) scale(0.9)"/>
+  </g>
+
+  <!-- small floating bubbles / data dots -->
+  <g fill="none" stroke="#D7F2E9" stroke-width="2.5" opacity="0.3">
+    <circle cx="470" cy="260" r="12"/><circle cx="500" cy="300" r="7"/>
+    <circle cx="1300" cy="180" r="14"/><circle cx="1330" cy="225" r="8"/>
+    <circle cx="1240" cy="640" r="10"/><circle cx="700" cy="720" r="9"/>
+    <circle cx="1780" cy="900" r="12"/><circle cx="230" cy="620" r="8"/>
+  </g>
+</svg>

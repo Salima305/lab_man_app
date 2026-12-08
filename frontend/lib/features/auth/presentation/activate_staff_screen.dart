@@ -160,8 +160,11 @@ class _ActivateStaffScreenState extends ConsumerState<ActivateStaffScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Confirm password',
                   ),
-                  validator: (value) =>
-                      value != _password.text ? 'Passwords do not match' : null,
+                  validator: (value) => value == null || value.isEmpty
+                      ? 'Confirm your password'
+                      : value != _password.text
+                      ? 'Passwords do not match'
+                      : null,
                 ),
                 const SizedBox(height: 20),
                 FilledButton(

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/network/api_client.dart';
+import 'package:frontend/core/utils/form_validators.dart';
 
 class StaffManagementScreen extends StatefulWidget {
   const StaffManagementScreen({super.key});
@@ -82,6 +83,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
               padding: const EdgeInsets.all(22),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -93,14 +95,13 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     TextFormField(
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
+                      inputFormatters: InputRules.personName,
                       decoration: const InputDecoration(
                         labelText: 'Full name',
                         prefixIcon: Icon(Icons.person_outline),
                       ),
                       validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter a name'
-                          : null,
+                          FormValidators.personName(value, field: 'full name'),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -110,10 +111,8 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                         labelText: 'Email address',
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
-                      validator: (value) =>
-                          value == null || !value.trim().contains('@')
-                          ? 'Enter a valid email address'
-                          : null,
+                      autocorrect: false,
+                      validator: FormValidators.email,
                     ),
                     const SizedBox(height: 18),
                     FilledButton.icon(

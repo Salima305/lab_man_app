@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:frontend/core/theme/app_colors.dart';
+import 'package:frontend/core/utils/display_format.dart';
 import 'package:frontend/features/reports/data/models/lab_report.dart';
 import 'package:frontend/features/reports/providers/lab_report_provider.dart';
 import 'package:frontend/features/reports/presentation/lab_report_detail_screen.dart';
@@ -47,14 +49,13 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
     _searchDebounce?.cancel();
     _searchController.clear();
     ref.read(reportSearchProvider.notifier).state = '';
+    ref.read(reportBillFilterProvider.notifier).state = null;
   }
 
   void _clearFilters() {
     _searchDebounce?.cancel();
     _searchController.clear();
-
-    ref.read(reportSearchProvider.notifier).state = '';
-    ref.read(reportStatusProvider.notifier).state = 'all';
+    resetReportFilters(ref);
   }
 
   void _selectStatus(String status) {
@@ -80,9 +81,25 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the search box in sync when the search is changed from outside
+    // this screen (for example, the menu clearing the filters while
+    // Reports is already open).
+    ref.listen<String>(reportSearchProvider, (previous, next) {
+      if (_searchController.text.trim() != next) {
+        _searchDebounce?.cancel();
+        _searchController.text = next;
+      }
+    });
+
     final reportsAsync = ref.watch(labReportsProvider);
     final selectedStatus = ref.watch(reportStatusProvider);
     final searchQuery = ref.watch(reportSearchProvider);
+    final billFilter = ref.watch(reportBillFilterProvider);
+
+    // The banner shows only while the search still holds that bill number
+    // (typing a different search hides it).
+    final showBillBanner =
+        billFilter != null && searchQuery == billFilter.billNumber;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -121,7 +138,7 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
                       icon: const Icon(Icons.refresh),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => context.go('/bills'),
+                      onPressed: () => context.go('/billing'),
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('Bills'),
                     ),
@@ -166,6 +183,16 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
               ),
             ),
           ),
+
+          if (showBillBanner)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: _BillFilterBanner(
+                // Safe: showBillBanner is only true when billFilter != null.
+                filter: billFilter!,
+                onShowAll: _clearFilters,
+              ),
+            ),
 
           const SizedBox(height: 12),
 
@@ -229,77 +256,129 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
                   );
                 }
 
+                // One card per bill, listing that bill's tests. Reports for
+                // the same bill used to appear as separate, near-identical
+                // cards, which looked like duplicate bills.
+                final groups = _groupByBill(reports);
+
                 return RefreshIndicator(
                   onRefresh: _refreshReports,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final isWide = constraints.maxWidth >= 1000;
+                      final wide = constraints.maxWidth >= 860;
 
-                      if (!isWide) {
-                        return ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
-                          itemCount:
-                              reports.length + (reportPage.hasNextPage ? 1 : 0),
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            if (index == reports.length) {
-                              return _LoadMoreButton(
-                                onPressed: () {
-                                  ref
-                                      .read(labReportsProvider.notifier)
-                                      .loadNextPage();
-                                },
-                              );
-                            }
-
-                            final report = reports[index];
-
-                            return _ReportCard(
-                              report: report,
-                              onTap: () => _openReport(report),
-                            );
-                          },
-                        );
-                      }
-
-                      return GridView.builder(
+                      return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 480,
-                              mainAxisExtent: 190,
-                              crossAxisSpacing: 16,
-                              mainAxisSpacing: 16,
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                        children: [
+                          Text(
+                            '${reportPage.total} '
+                            '${reportPage.total == 1 ? 'report' : 'reports'}'
+                            '  •  ${groups.length} '
+                            '${groups.length == 1 ? 'bill' : 'bills'} shown',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                        itemCount:
-                            reports.length + (reportPage.hasNextPage ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == reports.length) {
-                            return _LoadMoreButton(
+                          ),
+                          const SizedBox(height: 10),
+                          if (wide)
+                            _ReportsTable(
+                              groups: groups,
+                              onOpenReport: _openReport,
+                            )
+                          else
+                            for (final group in groups)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _BillReportsCard(
+                                  reports: group,
+                                  onOpenReport: _openReport,
+                                ),
+                              ),
+                          if (reportPage.hasNextPage)
+                            _LoadMoreButton(
                               onPressed: () {
                                 ref
                                     .read(labReportsProvider.notifier)
                                     .loadNextPage();
                               },
-                            );
-                          }
-
-                          final report = reports[index];
-
-                          return _ReportCard(
-                            report: report,
-                            onTap: () => _openReport(report),
-                          );
-                        },
+                            ),
+                        ],
                       );
                     },
                   ),
                 );
               },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Groups reports by bill, keeping the order the backend returned them in.
+List<List<LabReport>> _groupByBill(List<LabReport> reports) {
+  final groups = <String, List<LabReport>>{};
+
+  for (final report in reports) {
+    final key = report.billId.isNotEmpty ? report.billId : report.billNumber;
+    groups.putIfAbsent(key, () => []).add(report);
+  }
+
+  return groups.values.toList();
+}
+
+/// "Showing reports for Das · Bill #F9242C   [Show all reports]"
+class _BillFilterBanner extends StatelessWidget {
+  const _BillFilterBanner({required this.filter, required this.onShowAll});
+
+  final BillReportFilter filter;
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final patient = filter.patientName.isEmpty
+        ? 'this bill'
+        : filter.patientName;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.filter_alt_outlined, color: scheme.onPrimaryContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                ),
+                children: [
+                  const TextSpan(text: 'Showing reports for '),
+                  TextSpan(
+                    text: patient,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text: '  •  Bill ${shortBillNumber(filter.billNumber)}',
+                  ),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onShowAll,
+            child: const Text('Show all reports'),
           ),
         ],
       ),
@@ -353,66 +432,301 @@ class _LoadMoreButton extends StatelessWidget {
   }
 }
 
-class _ReportCard extends StatelessWidget {
-  const _ReportCard({required this.report, required this.onTap});
+/// Desktop worklist: one table, patient shown once per bill.
+class _ReportsTable extends StatelessWidget {
+  const _ReportsTable({required this.groups, required this.onOpenReport});
+
+  final List<List<LabReport>> groups;
+  final ValueChanged<LabReport> onOpenReport;
+
+  static const _statusWidth = 130.0;
+  static const _actionWidth = 170.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final headerStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.4,
+    );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: theme.colorScheme.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(flex: 4, child: Text('PATIENT & BILL', style: headerStyle)),
+                Expanded(flex: 5, child: Text('TEST', style: headerStyle)),
+                SizedBox(
+                  width: _statusWidth,
+                  child: Text('STATUS', style: headerStyle),
+                ),
+                SizedBox(
+                  width: _actionWidth,
+                  child: Text(
+                    'ACTION',
+                    style: headerStyle,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var g = 0; g < groups.length; g++) ...[
+            if (g > 0) const Divider(height: 1),
+            for (var i = 0; i < groups[g].length; i++)
+              _ReportsTableRow(
+                report: groups[g][i],
+                group: groups[g],
+                showPatient: i == 0,
+                onOpen: () => onOpenReport(groups[g][i]),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportsTableRow extends StatelessWidget {
+  const _ReportsTableRow({
+    required this.report,
+    required this.group,
+    required this.showPatient,
+    required this.onOpen,
+  });
 
   final LabReport report;
-  final VoidCallback onTap;
+  final List<LabReport> group;
+  final bool showPatient;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      report.testName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _ReportStatusChip(status: report.status),
-                ],
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: showPatient
+                  ? _PatientCell(reports: group)
+                  : const SizedBox.shrink(),
+            ),
+            Expanded(
+              flex: 5,
+              child: Text(
+                report.testName.isEmpty ? 'Laboratory test' : report.testName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
               ),
-              const SizedBox(height: 12),
-              _InfoRow(label: 'Patient', value: report.patientName),
-              const SizedBox(height: 6),
-              _InfoRow(label: 'Bill number', value: report.billNumber),
-              const SizedBox(height: 6),
-              _InfoRow(label: 'Patient ID', value: report.patientId),
-              const Spacer(),
-              Align(
+            ),
+            SizedBox(
+              width: _ReportsTable._statusWidth,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _ReportStatusChip(status: report.status),
+              ),
+            ),
+            SizedBox(
+              width: _ReportsTable._actionWidth,
+              child: Align(
                 alignment: Alignment.centerRight,
-                child: Text(
-                  report.isCompleted ? 'View report' : 'Enter results',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                child: _ReportActionButton(report: report, onPressed: onOpen),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// Avatar, patient name and "Bill #XXXX • 2 tests".
+class _PatientCell extends StatelessWidget {
+  const _PatientCell({required this.reports});
+
+  final List<LabReport> reports;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final first = reports.first;
+    final testLabel = reports.length == 1 ? 'test' : 'tests';
+
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          child: Text(
+            initialOf(first.patientName),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                first.patientName.isEmpty
+                    ? 'Patient not available'
+                    : first.patientName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Tooltip(
+                // Full bill number on hover / long-press.
+                message: first.billNumber,
+                child: Text(
+                  'Bill ${shortBillNumber(first.billNumber)}  •  '
+                  '${reports.length} $testLabel',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+      ],
+    );
+  }
+}
+
+/// Phone layout: one card per bill with its tests listed inside.
+class _BillReportsCard extends StatelessWidget {
+  const _BillReportsCard({required this.reports, required this.onOpenReport});
+
+  final List<LabReport> reports;
+  final ValueChanged<LabReport> onOpenReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final completed = reports.where((report) => report.isCompleted).length;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Row(
+              children: [
+                Expanded(child: _PatientCell(reports: reports)),
+                Text(
+                  '$completed/${reports.length} done',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: completed == reports.length
+                        ? AppColors.status(context, AppColors.normal)
+                        : theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          for (var index = 0; index < reports.length; index++) ...[
+            if (index > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+            InkWell(
+              onTap: () => onOpenReport(reports[index]),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            reports[index].testName.isEmpty
+                                ? 'Laboratory test'
+                                : reports[index].testName,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          _ReportStatusChip(status: reports[index].status),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ReportActionButton(
+                      report: reports[index],
+                      onPressed: () => onOpenReport(reports[index]),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Enter results" (filled) for open reports, "View report" for completed.
+class _ReportActionButton extends StatelessWidget {
+  const _ReportActionButton({required this.report, required this.onPressed});
+
+  final LabReport report;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    const density = VisualDensity(horizontal: -1, vertical: -2);
+
+    if (report.isCompleted) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          visualDensity: density,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.visibility_outlined, size: 18),
+        label: const Text('View report'),
+      );
+    }
+
+    return FilledButton.tonalIcon(
+      style: FilledButton.styleFrom(
+        visualDensity: density,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      ),
+      onPressed: onPressed,
+      icon: const Icon(Icons.edit_note, size: 18),
+      label: Text(report.status == 'draft' ? 'Continue' : 'Enter results'),
+    );
+  }
+}
+
+/// Colour-coded status pill (pending = amber, draft = blue, completed = green).
 class _ReportStatusChip extends StatelessWidget {
   const _ReportStatusChip({required this.status});
 
@@ -420,52 +734,33 @@ class _ReportStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final label = switch (status) {
-      'completed' => 'Completed',
-      'draft' => 'Draft',
-      _ => 'Pending',
+    final (label, baseColor, icon) = switch (status) {
+      'completed' => ('Completed', AppColors.normal, Icons.check_circle),
+      'draft' => ('Draft', AppColors.low, Icons.edit_outlined),
+      _ => ('Pending', AppColors.pending, Icons.schedule),
     };
+    final color = AppColors.status(context, baseColor);
 
-    return Chip(
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
-      labelStyle: theme.textTheme.labelSmall,
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Text(
             label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-        Expanded(
-          child: Text(
-            value.isEmpty ? '—' : value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

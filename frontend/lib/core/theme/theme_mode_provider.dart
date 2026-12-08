@@ -5,14 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeModeController extends Notifier<ThemeMode> {
-  static const String _themePreferenceKey = 'labflow_theme_mode';
+  // New key, so everyone starts on the new default (Light). A choice made
+  // with the theme switch after this is saved and remembered as before.
+  static const String _themePreferenceKey = 'labflow_theme_mode_v2';
 
   bool _userChangedTheme = false;
 
   @override
   ThemeMode build() {
     _loadSavedTheme();
-    return ThemeMode.dark;
+    return ThemeMode.light;
   }
 
   Future<void> _loadSavedTheme() async {
@@ -23,13 +25,13 @@ class ThemeModeController extends Notifier<ThemeMode> {
       // Do not overwrite a theme the user changed while loading.
       if (_userChangedTheme) return;
 
-      if (savedTheme == 'light') {
-        state = ThemeMode.light;
-      } else {
+      if (savedTheme == 'dark') {
         state = ThemeMode.dark;
+      } else {
+        state = ThemeMode.light;
       }
     } catch (_) {
-      // If preferences cannot be read, keep Dark Mode as default.
+      // If preferences cannot be read, keep Light Mode as default.
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/features/auth/data/auth_user.dart';
 import 'package:frontend/features/auth/providers/auth_state_provider.dart';
 import 'package:frontend/features/profile/providers/profile_provider.dart';
+import 'package:frontend/core/utils/form_validators.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -63,9 +64,8 @@ class _ProfileContent extends ConsumerWidget {
             textCapitalization: TextCapitalization.words,
             maxLength: 100,
             decoration: const InputDecoration(labelText: 'Name'),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter your name'
-                : null,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: FormValidators.displayName,
           ),
         ),
         actions: [
@@ -122,8 +122,10 @@ class _ProfileContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isAdmin = user.role == 'admin';
+    final isPhone = MediaQuery.sizeOf(context).width < 600;
+
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isPhone ? 16 : 24),
       children: [
         Text(
           'My profile',
@@ -144,51 +146,84 @@ class _ProfileContent extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 760),
             child: Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(isPhone ? 18 : 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 34,
-                          backgroundColor: theme.colorScheme.primaryContainer,
-                          child: Text(
-                            user.name.isEmpty
-                                ? '?'
-                                : user.name[0].toUpperCase(),
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              color: theme.colorScheme.onPrimaryContainer,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        // On phones the "Edit name" button sat beside the
+                        // name and squeezed it onto two lines. Below 460px
+                        // it moves under the name instead.
+                        final compact = constraints.maxWidth < 460;
+
+                        final identity = Row(
+                          children: [
+                            CircleAvatar(
+                              radius: compact ? 28 : 34,
+                              backgroundColor:
+                                  theme.colorScheme.primaryContainer,
+                              child: Text(
+                                user.name.isEmpty
+                                    ? '?'
+                                    : user.name[0].toUpperCase(),
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.name,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    isAdmin
+                                        ? 'Administrator'
+                                        : 'Laboratory staff',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                isAdmin ? 'Administrator' : 'Laboratory staff',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        OutlinedButton.icon(
+                            ),
+                          ],
+                        );
+
+                        final editButton = OutlinedButton.icon(
                           onPressed: () => _editName(context, ref),
                           icon: const Icon(Icons.edit_outlined),
                           label: const Text('Edit name'),
-                        ),
-                      ],
+                        );
+
+                        if (compact) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              identity,
+                              const SizedBox(height: 16),
+                              editButton,
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          children: [
+                            Expanded(child: identity),
+                            const SizedBox(width: 12),
+                            editButton,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 24),
                     const Divider(),
@@ -230,7 +265,7 @@ class _ProfileContent extends ConsumerWidget {
                                 : Icons.science_outlined,
                             color: isAdmin
                                 ? theme.colorScheme.primary
-                                : AppColors.normal,
+                                : AppColors.status(context, AppColors.normal),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

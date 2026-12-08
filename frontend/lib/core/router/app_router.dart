@@ -8,7 +8,6 @@ import 'package:frontend/features/auth/presentation/login_screen.dart';
 import 'package:frontend/features/auth/presentation/activate_staff_screen.dart';
 import 'package:frontend/features/admin/presentation/test_catalog_screen.dart';
 import 'package:frontend/features/admin/presentation/staff_management_screen.dart';
-import 'package:frontend/features/billing/presentation/billing_screen.dart';
 import 'package:frontend/features/dashboard/presentation/admin_dashboard_screen.dart';
 import 'package:frontend/features/reports/presentation/lab_reports_screen.dart';
 import 'package:frontend/features/reports/presentation/lab_bills_screen.dart';
@@ -54,6 +53,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return '/billing';
       }
 
+      // The bills list now lives at /billing (it is the Billing home page).
+      // Keep old /bills links working.
+      if (currentPath == '/bills') {
+        return '/billing';
+      }
+
       return null;
     },
     routes: [
@@ -66,10 +71,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) {
-          return MainShell(
-            role: ref.read(authStateProvider).asData?.value?.role ?? '',
-            child: child,
-          );
+          return _AuthenticatedShell(child: child);
         },
         routes: [
           GoRoute(
@@ -81,9 +83,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) =>
                 const _PlaceholderPage(title: 'Staff Home'),
           ),
+          // Billing home: list of bills. "New bill" opens the Create Bill
+          // form as a modal (see showCreateBillDialog).
           GoRoute(
             path: '/billing',
-            builder: (context, state) => const BillingScreen(),
+            builder: (context, state) => const LabBillsScreen(),
           ),
           GoRoute(
             path: '/reports',
@@ -128,6 +132,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   return router;
 });
+
+class _AuthenticatedShell extends ConsumerWidget {
+  const _AuthenticatedShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authStateProvider);
+
+    // Do not build a role-specific shell (or its protected child) until the
+    // saved session has been restored and its role is known.
+    if (authState.isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final user = authState.asData?.value;
+    if (user == null) {
+      return const SizedBox.shrink();
+    }
+
+    return MainShell(role: user.role, child: child);
+  }
+}
 
 class _PlaceholderPage extends StatelessWidget {
   const _PlaceholderPage({required this.title});

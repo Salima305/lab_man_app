@@ -8,9 +8,12 @@ import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
 import 'package:frontend/core/theme/app_colors.dart';
+import 'package:frontend/core/utils/display_format.dart';
+import 'package:frontend/features/billing/presentation/billing_screen.dart';
 
 import 'package:frontend/features/dashboard/data/models/dashboard_summary.dart';
 import 'package:frontend/features/dashboard/providers/dashboard_provider.dart';
+import 'package:frontend/features/reports/providers/lab_report_provider.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -23,6 +26,10 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   late DashboardDateRange _dateRange;
   bool _isDownloading = false;
+
+  /// Last loaded dashboard. Shown (dimmed) while a new date range loads, so
+  /// the page does not blank out into a full-screen spinner on every switch.
+  DashboardSummary? _lastData;
 
   @override
   void initState() {
@@ -98,6 +105,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
   }
 
+  Future<void> _createBill() async {
+    final created = await showCreateBillDialog(context);
+
+    if (created == true && mounted) {
+      ref.invalidate(dashboardProvider(_dateRange));
+    }
+  }
+
   String _formatDate(DateTime date) {
     final year = date.year.toString().padLeft(4, '0');
     final month = date.month.toString().padLeft(2, '0');
@@ -109,28 +124,48 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   Widget build(BuildContext context) {
     final dashboard = ref.watch(dashboardProvider(_dateRange));
 
+    final freshData = dashboard.asData?.value;
+    if (freshData != null) {
+      _lastData = freshData;
+    }
+
+    final isLoading = dashboard.isLoading;
+    final shownData = freshData ?? (isLoading ? _lastData : null);
+
+    final Widget body;
+    if (shownData != null) {
+      body = _DashboardContent(
+        data: shownData,
+        dateRange: _dateRange,
+        isRefreshing: isLoading,
+        onRangeSelected: _selectRange,
+        onCustomRangeSelected: _selectCustomRange,
+        onDownloadPdf: _downloadPdf,
+        onCreateBill: _createBill,
+        onViewReports: () {
+          resetReportFilters(ref);
+          context.go('/reports');
+        },
+        isDownloading: _isDownloading,
+      );
+    } else if (dashboard.hasError) {
+      body = _DashboardError(
+        onRetry: () {
+          ref.invalidate(dashboardProvider(_dateRange));
+        },
+      );
+    } else {
+      // First load: show the page shape instead of an empty screen.
+      body = const _DashboardSkeleton();
+    }
+
     return RefreshIndicator(
       onRefresh: () async {
         final provider = dashboardProvider(_dateRange);
         ref.invalidate(provider);
         await ref.read(provider.future);
       },
-      child: dashboard.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stack) => _DashboardError(
-          onRetry: () {
-            ref.invalidate(dashboardProvider(_dateRange));
-          },
-        ),
-        data: (data) => _DashboardContent(
-          data: data,
-          dateRange: _dateRange,
-          onRangeSelected: _selectRange,
-          onCustomRangeSelected: _selectCustomRange,
-          onDownloadPdf: _downloadPdf,
-          isDownloading: _isDownloading,
-        ),
-      ),
+      child: body,
     );
   }
 }
@@ -139,17 +174,25 @@ class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.data,
     required this.dateRange,
+    required this.isRefreshing,
     required this.onRangeSelected,
     required this.onCustomRangeSelected,
     required this.onDownloadPdf,
+    required this.onCreateBill,
+    required this.onViewReports,
     required this.isDownloading,
   });
 
   final DashboardSummary data;
   final DashboardDateRange dateRange;
+
+  /// True while data for a newly selected date range is loading.
+  final bool isRefreshing;
   final void Function(DateTime start, DateTime end) onRangeSelected;
   final VoidCallback onCustomRangeSelected;
   final VoidCallback onDownloadPdf;
+  final VoidCallback onCreateBill;
+  final VoidCallback onViewReports;
   final bool isDownloading;
 
   @override
@@ -159,21 +202,36 @@ class _DashboardContent extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 850;
+        final padding = wide ? 32.0 : 18.0;
 
-        final columns = constraints.maxWidth >= 1100
-            ? 3
-            : constraints.maxWidth >= 600
-            ? 2
-            : 1;
-
+        // Width available inside the ListView padding.
+        final contentWidth = constraints.maxWidth - padding * 2;
         const gap = 14.0;
 
-        final cardWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        double cardWidth(int columns) =>
+            ((contentWidth - gap * (columns - 1)) / columns).floorToDouble();
 
-        return ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.all(wide ? 32 : 18),
+        final overallColumns = contentWidth >= 1000
+            ? 3
+            : contentWidth >= 560
+            ? 2
+            : 1;
+        final periodColumns = contentWidth >= 560 ? 2 : 1;
+
+        final pdfButton = FilledButton.tonalIcon(
+          onPressed: isDownloading ? null : onDownloadPdf,
+          icon: isDownloading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.picture_as_pdf_outlined),
+          label: Text(isDownloading ? 'Preparing PDF...' : 'Save / share PDF'),
+        );
+
+        final heading = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Dashboard',
@@ -188,104 +246,42 @@ class _DashboardContent extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 22),
-            _DashboardDateFilter(
-              dateRange: dateRange,
-              onRangeSelected: onRangeSelected,
-              onCustomRangeSelected: onCustomRangeSelected,
-            ),
-            const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                onPressed: isDownloading ? null : onDownloadPdf,
-                icon: isDownloading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.picture_as_pdf_outlined),
-                label: Text(
-                  isDownloading ? 'Preparing PDF...' : 'Save / share PDF',
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Total revenue',
-                  value: _money(data.totalRevenue),
-                  icon: Icons.account_balance_wallet_outlined,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: "Today's collection",
-                  value: _money(data.todayCollection),
-                  icon: Icons.payments_outlined,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Total bills',
-                  value: '${data.totalBills}',
-                  icon: Icons.receipt_long_outlined,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Patients',
-                  value: '${data.totalPatients}',
-                  icon: Icons.people_outline,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Pending reports',
-                  value: '${data.pendingReports}',
-                  icon: Icons.pending_actions_outlined,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Completed reports',
-                  value: '${data.completedReports}',
-                  icon: Icons.task_alt_outlined,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Revenue in selected period',
-                  value: _money(data.periodRevenue),
-                  icon: Icons.trending_up,
-                ),
-                _MetricCard(
-                  width: cardWidth,
-                  label: 'Bills in selected period',
-                  value: '${data.periodBills}',
-                  icon: Icons.receipt_outlined,
-                ),
-              ],
-            ),
+          ],
+        );
+
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.all(padding),
+          children: [
+            if (contentWidth >= 600)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Expanded(child: heading), pdfButton],
+              )
+            else ...[
+              heading,
+              const SizedBox(height: 12),
+              pdfButton,
+            ],
             const SizedBox(height: 18),
-            _RevenueChart(
-              dailyRevenue: data.revenueChart,
-              monthlyRevenue: data.monthlyRevenueChart,
-              totalRevenue: data.periodRevenue,
-            ),
-            const SizedBox(height: 16),
-            _TestMixChart(tests: data.popularTests),
-            const SizedBox(height: 28),
+
+            // Quick actions near the top, where they are easy to find.
             Wrap(
               spacing: 12,
               runSpacing: 12,
               children: [
                 FilledButton.icon(
-                  onPressed: () => context.go('/billing'),
+                  onPressed: onCreateBill,
                   icon: const Icon(Icons.add_card_outlined),
                   label: const Text('Create bill'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => context.go('/reports'),
+                  onPressed: () => context.go('/billing'),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('View bills'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onViewReports,
                   icon: const Icon(Icons.biotech_outlined),
                   label: const Text('View reports'),
                 ),
@@ -301,26 +297,201 @@ class _DashboardContent extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 28),
+
+            // ---- Selected period: everything here follows the date range.
+            _SectionHeader(
+              title: 'Selected period',
+              subtitle: formatDateRange(dateRange.startDate, dateRange.endDate),
+              trailing: isRefreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            _DashboardDateFilter(
+              dateRange: dateRange,
+              onRangeSelected: onRangeSelected,
+              onCustomRangeSelected: onCustomRangeSelected,
+            ),
+            const SizedBox(height: 14),
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 200),
+              opacity: isRefreshing ? 0.5 : 1,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      _MetricCard(
+                        width: cardWidth(periodColumns),
+                        label: 'Revenue in this period',
+                        value: _money(data.periodRevenue),
+                        icon: Icons.trending_up,
+                        emphasised: true,
+                      ),
+                      _MetricCard(
+                        width: cardWidth(periodColumns),
+                        label: 'Bills in this period',
+                        value: '${data.periodBills}',
+                        icon: Icons.receipt_outlined,
+                        emphasised: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: gap),
+                  _RevenueChart(
+                    dailyRevenue: data.revenueChart,
+                    monthlyRevenue: data.monthlyRevenueChart,
+                    totalRevenue: data.periodRevenue,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // ---- Overall: these numbers are all-time and do not change
+            // with the date range (they come from all-time backend totals).
+            const _SectionHeader(
+              title: 'Overall',
+              subtitle: 'All-time totals. Not affected by the date range.',
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: 'Total revenue',
+                  value: _money(data.totalRevenue),
+                  icon: Icons.account_balance_wallet_outlined,
+                ),
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: "Today's collection",
+                  value: _money(data.todayCollection),
+                  icon: Icons.payments_outlined,
+                ),
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: 'Total bills',
+                  value: '${data.totalBills}',
+                  icon: Icons.receipt_long_outlined,
+                ),
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: 'Patients',
+                  value: '${data.totalPatients}',
+                  icon: Icons.people_outline,
+                ),
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: 'Pending reports',
+                  value: '${data.pendingReports}',
+                  icon: Icons.pending_actions_outlined,
+                ),
+                _MetricCard(
+                  width: cardWidth(overallColumns),
+                  label: 'Completed reports',
+                  value: '${data.completedReports}',
+                  icon: Icons.task_alt_outlined,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            // Two independent columns. Before, each pair of cards shared a
+            // row, so a short card (Recent completed reports) left an empty
+            // gap until the next row started.
             if (wide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: _RecentBills(bills: data.recentBills)),
+                  Expanded(
+                    child: Column(
+                      // Stretch so each card fills the column width.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _RecentBills(bills: data.recentBills),
+                        const SizedBox(height: 16),
+                        _TestMixChart(tests: data.popularTests),
+                      ],
+                    ),
+                  ),
                   const SizedBox(width: 16),
-                  Expanded(child: _RecentReports(reports: data.recentReports)),
+                  Expanded(
+                    child: Column(
+                      // Stretch so each card fills the column width.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _RecentReports(reports: data.recentReports),
+                        const SizedBox(height: 16),
+                        _PopularTests(tests: data.popularTests),
+                      ],
+                    ),
+                  ),
                 ],
               )
             else ...[
               _RecentBills(bills: data.recentBills),
               const SizedBox(height: 16),
               _RecentReports(reports: data.recentReports),
+              const SizedBox(height: 16),
+              _TestMixChart(tests: data.popularTests),
+              const SizedBox(height: 16),
+              _PopularTests(tests: data.popularTests),
             ],
-            const SizedBox(height: 16),
-            _PopularTests(tests: data.popularTests),
           ],
         );
       },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
     );
   }
 }
@@ -373,10 +544,6 @@ class _DashboardDateFilter extends StatelessWidget {
           runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
-              'Date range:',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
             ChoiceChip(
               label: const Text('Today'),
               selected: isToday,
@@ -424,6 +591,7 @@ class _MetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    this.emphasised = false,
   });
 
   final double width;
@@ -431,30 +599,53 @@ class _MetricCard extends StatelessWidget {
   final String value;
   final IconData icon;
 
+  /// Period cards get a tinted background so they read as "filtered" values.
+  final bool emphasised;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return SizedBox(
       width: width,
       child: Card(
+        color: emphasised ? scheme.primary.withValues(alpha: 0.08) : null,
         child: Padding(
           padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Icon(icon, color: scheme.primary),
-              const SizedBox(height: 14),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: scheme.primary),
               ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -473,23 +664,44 @@ class _RecentBills extends StatelessWidget {
   Widget build(BuildContext context) => _DataCard(
     title: 'Recent bills',
     empty: 'No bills yet',
-    children: bills
-        .map(
-          (bill) => ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(bill.billId.isEmpty ? 'Bill' : bill.billId),
-            subtitle: Text(
-              bill.patientName.isEmpty
-                  ? 'Patient not available'
-                  : bill.patientName,
-            ),
-            trailing: Text(
-              _money(bill.totalAmount),
-              style: Theme.of(context).textTheme.titleSmall,
+    action: TextButton(
+      onPressed: () => context.go('/billing'),
+      child: const Text('View all'),
+    ),
+    children: bills.map((bill) {
+      final scheme = Theme.of(context).colorScheme;
+      final details = [
+        'Bill ${shortBillNumber(bill.billId)}',
+        if (bill.createdAt != null) formatShortDate(bill.createdAt!),
+      ].join('  •  ');
+
+      return Tooltip(
+        // Full bill number is still available on hover / long-press.
+        message: bill.billId,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: CircleAvatar(
+            backgroundColor: scheme.primary.withValues(alpha: 0.12),
+            foregroundColor: scheme.primary,
+            child: Text(initialOf(bill.patientName)),
+          ),
+          title: Text(
+            bill.patientName.isEmpty
+                ? 'Patient not available'
+                : bill.patientName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(details),
+          trailing: Text(
+            _money(bill.totalAmount),
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
             ),
           ),
-        )
-        .toList(),
+        ),
+      );
+    }).toList(),
   );
 }
 
@@ -510,7 +722,11 @@ class _RecentReports extends StatelessWidget {
               report.testName.isEmpty ? 'Laboratory test' : report.testName,
             ),
             subtitle: Text(report.patientName),
-            trailing: const Icon(Icons.check_circle_outline),
+            // Not const: the colour depends on the current theme.
+            trailing: Icon(
+              Icons.check_circle_outline,
+              color: AppColors.status(context, AppColors.normal),
+            ),
           ),
         )
         .toList(),
@@ -965,11 +1181,13 @@ class _DataCard extends StatelessWidget {
     required this.title,
     required this.empty,
     required this.children,
+    this.action,
   });
 
   final String title;
   final String empty;
   final List<Widget> children;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -978,10 +1196,17 @@ class _DataCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w600),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              ?action,
+            ],
           ),
           const SizedBox(height: 8),
           if (children.isEmpty)
@@ -1000,6 +1225,92 @@ class _DataCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Placeholder layout shown on the very first load.
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final block = theme.colorScheme.onSurface.withValues(alpha: 0.07);
+
+    Widget bar(double width, double height) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: block,
+        borderRadius: BorderRadius.circular(8),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final padding = constraints.maxWidth >= 850 ? 32.0 : 18.0;
+        final contentWidth = constraints.maxWidth - padding * 2;
+        final columns = contentWidth >= 1000
+            ? 3
+            : contentWidth >= 560
+            ? 2
+            : 1;
+        final cardWidth =
+            ((contentWidth - 14.0 * (columns - 1)) / columns).floorToDouble();
+
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.all(padding),
+          children: [
+            Text(
+              'Dashboard',
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Loading laboratory activity...',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 24),
+            Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: List.generate(
+                6,
+                (_) => SizedBox(
+                  width: cardWidth,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Row(
+                        children: [
+                          bar(44, 44),
+                          const SizedBox(width: 14),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              bar(110, 12),
+                              const SizedBox(height: 10),
+                              bar(80, 20),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _DashboardError extends StatelessWidget {

@@ -11,6 +11,33 @@ final reportSearchProvider = StateProvider<String>((ref) => '');
 
 final reportStatusProvider = StateProvider<String>((ref) => 'all');
 
+/// The bill Reports was opened for from Billing ("View reports").
+///
+/// Used only to show the "Showing reports for ..." banner. It is `null` when
+/// Reports was opened normally.
+class BillReportFilter {
+  const BillReportFilter({required this.billNumber, required this.patientName});
+
+  final String billNumber;
+  final String patientName;
+}
+
+final reportBillFilterProvider = StateProvider<BillReportFilter?>(
+  (ref) => null,
+);
+
+/// Clears the Reports search box and status tab back to their defaults.
+///
+/// The filters are global providers, so they keep their values after you
+/// leave the Reports screen. Menu links call this so Reports always opens
+/// on "All" with an empty search. ("Open reports" on a bill sets its own
+/// search instead.)
+void resetReportFilters(WidgetRef ref) {
+  ref.read(reportSearchProvider.notifier).state = '';
+  ref.read(reportStatusProvider.notifier).state = 'all';
+  ref.read(reportBillFilterProvider.notifier).state = null;
+}
+
 final labReportsProvider =
     AsyncNotifierProvider<LabReportsNotifier, ReportPage>(
       LabReportsNotifier.new,

@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/network/api_client.dart';
 import 'package:frontend/core/theme/app_theme.dart';
+import 'package:frontend/core/utils/form_validators.dart';
 import 'package:frontend/features/auth/providers/auth_state_provider.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -381,13 +383,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               labelText: 'Email address',
               prefixIcon: Icon(Icons.alternate_email_rounded),
             ),
-            validator: (value) {
-              final email = value?.trim() ?? '';
-              if (email.isEmpty || !email.contains('@')) {
-                return 'Enter a valid email address';
-              }
-              return null;
-            },
+            autocorrect: false,
+            validator: FormValidators.email,
           ),
           const SizedBox(height: 11),
           TextFormField(
@@ -415,8 +412,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
             ),
-            validator: (value) =>
-                value == null || value.isEmpty ? 'Enter your password' : null,
+            validator: FormValidators.loginPassword,
           ),
           Align(
             alignment: Alignment.centerRight,
@@ -746,11 +742,9 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
                   decoration: const InputDecoration(labelText: 'Email address'),
-                  validator: (value) =>
-                      value == null || !value.trim().contains('@')
-                      ? 'Enter a valid email'
-                      : null,
+                  validator: FormValidators.email,
                 ),
               ] else ...[
                 const Text(
@@ -760,6 +754,10 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                 TextFormField(
                   controller: _otp,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
                   decoration: const InputDecoration(labelText: 'One-time code'),
                   validator: (value) =>
                       value == null ||
@@ -781,8 +779,11 @@ class _PasswordResetDialogState extends State<_PasswordResetDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Confirm new password',
                   ),
-                  validator: (value) =>
-                      value != _password.text ? 'Passwords do not match' : null,
+                  validator: (value) => value == null || value.isEmpty
+                      ? 'Confirm your new password'
+                      : value != _password.text
+                      ? 'Passwords do not match'
+                      : null,
                 ),
                 Align(
                   alignment: Alignment.centerLeft,

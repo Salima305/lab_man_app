@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/features/billing/data/models/lab_test.dart';
 import 'package:frontend/features/billing/providers/lab_test_provider.dart';
+import 'package:frontend/core/utils/form_validators.dart';
 
 class TestCatalogScreen extends ConsumerStatefulWidget {
   const TestCatalogScreen({super.key});
@@ -480,6 +482,13 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _saving) return;
+
+    // Results are entered per parameter, so a test needs at least one.
+    if (_parameters.isEmpty) {
+      _showMessage('Add at least one result parameter.');
+      return;
+    }
+
     setState(() => _saving = true);
 
     final parameters = _parameters
@@ -557,36 +566,47 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
           ),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (isCompact) ...[
-                    _field(_code, 'Test code'),
-                    _field(_category, 'Category'),
+                    _codeField(),
+                    _categoryField(),
                   ] else
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: _field(_code, 'Test code')),
+                        Expanded(child: _codeField()),
                         const SizedBox(width: 12),
-                        Expanded(child: _field(_category, 'Category')),
+                        Expanded(child: _categoryField()),
                       ],
                     ),
-                  _field(_name, 'Test name'),
+                  _field(
+                    _name,
+                    'Test name',
+                    validator: (value) => FormValidators.requiredText(
+                      value,
+                      field: 'test name',
+                      minLength: 2,
+                      maxLength: 100,
+                    ),
+                  ),
                   _field(
                     _price,
                     'Price (₹)',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    validator: (value) {
-                      final price = double.tryParse(value ?? '');
-                      if (price == null || !price.isFinite || price < 0) {
-                        return 'Enter a valid non-negative price';
-                      }
-                      return null;
-                    },
+                    inputFormatters: InputRules.money,
+                    validator: (value) => FormValidators.money(
+                      value,
+                      field: 'price',
+                      allowZero: false,
+                      max: 100000,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -642,18 +662,43 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
     );
   }
 
+  Widget _codeField() => _field(
+    _code,
+    'Test code',
+    hint: 'e.g. CBC-01',
+    textCapitalization: TextCapitalization.characters,
+    inputFormatters: InputRules.testCode,
+    validator: FormValidators.testCode,
+  );
+
+  Widget _categoryField() => _field(
+    _category,
+    'Category',
+    hint: 'e.g. Biochemistry',
+    validator: (value) => FormValidators.requiredText(
+      value,
+      field: 'category',
+      minLength: 2,
+      maxLength: 50,
+    ),
+  );
+
   Widget _field(
     TextEditingController controller,
     String label, {
+    String? hint,
     TextInputType? keyboardType,
+    TextCapitalization textCapitalization = TextCapitalization.sentences,
+    List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: InputDecoration(labelText: label),
+      textCapitalization: textCapitalization,
+      inputFormatters: inputFormatters,
+      decoration: InputDecoration(labelText: label, hintText: hint),
       validator:
           validator ??
           (value) => value == null || value.trim().isEmpty
@@ -670,15 +715,14 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
 
   Widget _parameterFields(int index, bool isCompact) {
     final row = _parameters[index];
-    String? numberValidator(String? value) {
-      final number = double.tryParse(value ?? '');
-      return number == null || !number.isFinite ? 'Enter a valid number' : null;
-    }
+    String? numberValidator(String? value) =>
+        FormValidators.decimal(value, field: 'minimum');
 
     String? maximumValidator(String? value) {
-      final max = double.tryParse(value ?? '');
-      final min = double.tryParse(row[2].text);
-      if (max == null || !max.isFinite) return 'Enter a valid number';
+      final error = FormValidators.decimal(value, field: 'maximum');
+      if (error != null) return error;
+      final max = double.parse(value!.trim());
+      final min = double.tryParse(row[2].text.trim());
       if (min != null && max < min) return 'Must be ≥ minimum';
       return null;
     }
@@ -686,15 +730,49 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
     final nameAndUnit = isCompact
         ? Column(
             children: [
-              _field(row[0], 'Parameter name'),
-              _field(row[1], 'Unit'),
+              _field(
+                row[0],
+                'Parameter name',
+                validator: (value) => FormValidators.requiredText(
+                  value,
+                  field: 'parameter name',
+                  maxLength: 60,
+                ),
+              ),
+              _field(
+                row[1],
+                'Unit',
+                hint: 'e.g. mg/dL',
+                validator: (value) => FormValidators.requiredText(
+                  value,
+                  field: 'unit',
+                  maxLength: 20,
+                ),
+              ),
             ],
           )
         : Row(
             children: [
-              Expanded(child: _field(row[0], 'Parameter name')),
+              Expanded(child: _field(
+                row[0],
+                'Parameter name',
+                validator: (value) => FormValidators.requiredText(
+                  value,
+                  field: 'parameter name',
+                  maxLength: 60,
+                ),
+              )),
               const SizedBox(width: 10),
-              Expanded(child: _field(row[1], 'Unit')),
+              Expanded(child: _field(
+                row[1],
+                'Unit',
+                hint: 'e.g. mg/dL',
+                validator: (value) => FormValidators.requiredText(
+                  value,
+                  field: 'unit',
+                  maxLength: 20,
+                ),
+              )),
             ],
           );
 
@@ -709,6 +787,7 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: InputRules.signedDecimal,
                   validator: numberValidator,
                 ),
               ),
@@ -721,6 +800,7 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: InputRules.signedDecimal,
                   validator: maximumValidator,
                 ),
               ),
@@ -736,6 +816,7 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: InputRules.signedDecimal,
                   validator: numberValidator,
                 ),
               ),
@@ -748,6 +829,7 @@ class _TestEditorDialogState extends ConsumerState<_TestEditorDialog> {
                     decimal: true,
                     signed: true,
                   ),
+                  inputFormatters: InputRules.signedDecimal,
                   validator: maximumValidator,
                 ),
               ),

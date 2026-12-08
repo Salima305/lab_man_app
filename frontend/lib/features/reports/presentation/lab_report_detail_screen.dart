@@ -210,16 +210,16 @@ class _LabReportDetailScreenState extends ConsumerState<LabReportDetailScreen> {
     switch (status.toLowerCase()) {
       case 'completed':
       case 'normal':
-        return AppColors.normal;
+        return AppColors.status(context, AppColors.normal);
       case 'draft':
       case 'pending':
-        return AppColors.pending;
+        return AppColors.status(context, AppColors.pending);
       case 'h':
       case 'high':
-        return AppColors.high;
+        return AppColors.status(context, AppColors.high);
       case 'l':
       case 'low':
-        return AppColors.low;
+        return AppColors.status(context, AppColors.low);
       default:
         return scheme.primary;
     }

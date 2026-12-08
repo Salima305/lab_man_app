@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../theme/theme_mode_provider.dart';
 import '../../features/auth/providers/auth_state_provider.dart';
+import '../../features/reports/providers/lab_report_provider.dart';
 
 enum _ProfileAction { viewProfile, toggleTheme, logout }
 
@@ -243,6 +244,7 @@ class MainShell extends ConsumerWidget {
                 _DesktopSidebar(
                   items: _navItems,
                   selectedIndex: safeSelectedIndex,
+                  onSelect: (route) => _openMenuRoute(context, ref, route),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: child),
@@ -264,7 +266,7 @@ class MainShell extends ConsumerWidget {
                 );
               }).toList(),
               onDestinationSelected: (index) {
-                context.go(_navItems[index].route);
+                _openMenuRoute(context, ref, _navItems[index].route);
               },
             )
           : null,
@@ -272,11 +274,26 @@ class MainShell extends ConsumerWidget {
   }
 }
 
+/// Menu navigation. Opening Reports from the menu always starts with
+/// default filters (All, empty search) instead of the last search used.
+void _openMenuRoute(BuildContext context, WidgetRef ref, String route) {
+  if (route == '/reports') {
+    resetReportFilters(ref);
+  }
+
+  context.go(route);
+}
+
 class _DesktopSidebar extends StatelessWidget {
-  const _DesktopSidebar({required this.items, required this.selectedIndex});
+  const _DesktopSidebar({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
 
   final List<_NavItem> items;
   final int selectedIndex;
+  final ValueChanged<String> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -308,9 +325,7 @@ class _DesktopSidebar extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                onTap: () {
-                  context.go(item.route);
-                },
+                onTap: () => onSelect(item.route),
               ),
             );
           }),
