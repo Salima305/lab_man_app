@@ -188,8 +188,9 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: _BillFilterBanner(
-                // Safe: showBillBanner is only true when billFilter != null.
-                filter: billFilter!,
+                // Dart knows billFilter is not null here, because
+                // showBillBanner is a final bool built from billFilter != null.
+                filter: billFilter,
                 onShowAll: _clearFilters,
               ),
             ),
